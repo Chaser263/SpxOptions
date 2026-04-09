@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.env
+tokens.json
+data_cache/
+results/
+*.parquet
