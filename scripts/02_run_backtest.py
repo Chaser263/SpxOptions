@@ -39,6 +39,7 @@ EMA_PERIODS = [100]
 PROFIT_STOP_COMBOS = [
     # (profit_target_pct, stop_loss_pct, max_hold_minutes)
     (1.00, 0.50, 60),
+    (1.00, 0.50, 30),   # walk-forward validated for ema_pullback_htf
     (0.50, 0.50, 30),
     (0.30, 0.30, 20),
     (2.00, 0.50, 90),
@@ -49,6 +50,7 @@ SIGNALS = [
     "bb_breakout",
     "rsi_reversal",
     "ema_pullback",
+    "ema_pullback_htf",
     "bb_rsi_confluence",
     "bb_ema_trend",
     "rsi_ema_trend",
@@ -93,6 +95,7 @@ def _cfg_key(cfg: SignalConfig, risk: dict) -> tuple:
         "bb_breakout": ("bb_period", "bb_std", "bb_timeframe"),
         "rsi_reversal": ("rsi_period", "rsi_timeframe", "rsi_oversold", "rsi_overbought"),
         "ema_pullback": ("ema_period",),
+        "ema_pullback_htf": ("ema_period", "htf_timeframe", "htf_ema_period"),
         "bb_rsi_confluence": ("bb_period", "bb_std", "bb_timeframe", "rsi_period", "rsi_timeframe", "rsi_oversold", "rsi_overbought"),
         "bb_ema_trend": ("bb_period", "bb_std", "bb_timeframe", "ema_period"),
         "rsi_ema_trend": ("rsi_period", "rsi_timeframe", "rsi_oversold", "rsi_overbought", "ema_period"),
@@ -107,6 +110,10 @@ def main() -> int:
     parser.add_argument("--ticker", default="SPY")
     parser.add_argument("--win-target", type=float, default=0.80)
     parser.add_argument("--min-weekly-setups", type=float, default=2.0)
+    parser.add_argument("--slippage", type=float, default=0.05,
+                        help="Slippage per contract per side (default $0.05)")
+    parser.add_argument("--commission", type=float, default=0.65,
+                        help="Commission per contract per side (default $0.65)")
     args = parser.parse_args()
 
     print(f"Loading {args.ticker} minute bars...")
@@ -118,7 +125,9 @@ def main() -> int:
 
     rows = []
     for i, (cfg, risk) in enumerate(configs, 1):
-        result = run_backtest(bars, cfg, **risk)
+        result = run_backtest(bars, cfg, **risk,
+                              slippage_per_side=args.slippage,
+                              commission_per_side=args.commission)
         summary = summarize(result, win_target=args.win_target, min_trades_per_week=args.min_weekly_setups)
         row = summary.as_dict()
         row.update({

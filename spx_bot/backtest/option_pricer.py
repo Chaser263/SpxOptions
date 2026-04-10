@@ -64,6 +64,7 @@ class TradeResult:
     pnl_per_contract: float  # dollars per contract (premium * 100 multiplier)
     pnl_pct: float           # as fraction of entry premium
     exit_reason: str
+    friction_per_contract: float = 0.0  # total friction deducted (slippage + commission)
 
 
 def simulate_trade_pnl(
@@ -76,6 +77,9 @@ def simulate_trade_pnl(
     stop_loss_pct: float = 0.5,       # -50% of premium
     max_hold_minutes: int = 60,
     option_multiplier: int = 100,
+    # friction: per-contract, per-side costs
+    slippage_per_side: float = 0.0,   # dollars per contract per side (e.g. 0.05)
+    commission_per_side: float = 0.0, # dollars per contract per side (e.g. 0.65)
 ) -> TradeResult | None:
     """Walk forward from entry_time and simulate exit under BS pricing.
 
@@ -104,6 +108,19 @@ def simulate_trade_pnl(
     if entry_premium <= 0.01:
         return None
 
+    # Round-trip friction: 2 sides × (slippage + commission) per contract
+    friction = 2 * (slippage_per_side + commission_per_side)
+
+    def _result(ts, cur_spot, premium, reason):
+        raw_pnl = (premium - entry_premium) * option_multiplier
+        pnl_pct = (premium - entry_premium) / entry_premium
+        return TradeResult(
+            entry_time, ts, direction, spot, cur_spot, strike,
+            entry_premium, premium, iv,
+            raw_pnl - friction,
+            pnl_pct, reason, friction,
+        )
+
     # Walk forward minute by minute
     forward = bars_1min.loc[entry_time:].iloc[1 : max_hold_minutes + 1]
     if forward.empty:
@@ -117,26 +134,11 @@ def simulate_trade_pnl(
         pnl_pct = (premium - entry_premium) / entry_premium
 
         if pnl_pct >= profit_target_pct:
-            return TradeResult(
-                entry_time, ts, direction, spot, cur_spot, strike,
-                entry_premium, premium, iv,
-                (premium - entry_premium) * option_multiplier,
-                pnl_pct, "profit_target",
-            )
+            return _result(ts, cur_spot, premium, "profit_target")
         if pnl_pct <= -stop_loss_pct:
-            return TradeResult(
-                entry_time, ts, direction, spot, cur_spot, strike,
-                entry_premium, premium, iv,
-                (premium - entry_premium) * option_multiplier,
-                pnl_pct, "stop_loss",
-            )
+            return _result(ts, cur_spot, premium, "stop_loss")
         if ts >= expiry - pd.Timedelta(minutes=1):
-            return TradeResult(
-                entry_time, ts, direction, spot, cur_spot, strike,
-                entry_premium, premium, iv,
-                (premium - entry_premium) * option_multiplier,
-                pnl_pct, "expiry",
-            )
+            return _result(ts, cur_spot, premium, "expiry")
 
     # Time-based exit
     ts = forward.index[-1]
@@ -144,10 +146,4 @@ def simulate_trade_pnl(
     cur_tte_sec = max((expiry - ts).total_seconds(), 60.0)
     cur_tte_years = cur_tte_sec / SECONDS_PER_YEAR
     premium = bs_price(cur_spot, strike, cur_tte_years, iv, option_type=option_type)
-    pnl_pct = (premium - entry_premium) / entry_premium
-    return TradeResult(
-        entry_time, ts, direction, spot, cur_spot, strike,
-        entry_premium, premium, iv,
-        (premium - entry_premium) * option_multiplier,
-        pnl_pct, "time_exit",
-    )
+    return _result(ts, cur_spot, premium, "time_exit")

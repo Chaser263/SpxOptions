@@ -103,6 +103,10 @@ class PolygonClient:
                 "n": "trades",
             }
         )
+        # Indices have no volume/vwap/trades — fill with 0 so downstream code works.
+        for col in ("volume", "vwap", "trades"):
+            if col not in df.columns:
+                df[col] = 0
         df = df.set_index("timestamp")[
             ["open", "high", "low", "close", "volume", "vwap", "trades"]
         ].sort_index()

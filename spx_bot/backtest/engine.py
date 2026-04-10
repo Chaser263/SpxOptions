@@ -24,6 +24,8 @@ def run_backtest(
     stop_loss_pct: float = 0.5,
     max_hold_minutes: int = 60,
     iv_lookback_minutes: int = 390,
+    slippage_per_side: float = 0.0,
+    commission_per_side: float = 0.0,
 ) -> BacktestResult:
     signals = generate_signals(bars_1min, cfg)
     iv_series = realized_vol_annualized(bars_1min["close"], iv_lookback_minutes)
@@ -38,6 +40,8 @@ def run_backtest(
             profit_target_pct=profit_target_pct,
             stop_loss_pct=stop_loss_pct,
             max_hold_minutes=max_hold_minutes,
+            slippage_per_side=slippage_per_side,
+            commission_per_side=commission_per_side,
         )
         if tr is not None:
             trades.append(tr)
