@@ -1,4 +1,7 @@
-"""Schwab API wrapper for quotes, option chains, and order management."""
+"""Schwab API wrapper for quotes, option chains, and order management.
+
+Uses schwabdev (https://github.com/tylerebowers/Schwabdev) for API access.
+"""
 from __future__ import annotations
 
 import logging
@@ -30,7 +33,15 @@ class SchwabBroker:
             callback_url=callback_url or settings.schwab_callback_url,
             tokens_db=tokens_db or settings.schwab_tokens_file,
         )
+        self._streamer: schwabdev.Stream | None = None
         self._account_hash: str | None = settings.schwab_account_hash or None
+
+    @property
+    def streamer(self) -> schwabdev.Stream:
+        """Lazy-init streaming connection."""
+        if self._streamer is None:
+            self._streamer = schwabdev.Stream(self._client)
+        return self._streamer
 
     # ---- account ----
 
